@@ -4,6 +4,7 @@
 //! logic. Queries can be issued at any geographic location and altitude;
 //! negative altitudes are interpreted as ocean depth.
 
+#[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 use crate::atmosphere::{
@@ -148,7 +149,10 @@ pub fn evaluate_climate(query: &ClimateQuery) -> ClimateResponse {
 ///
 /// Results are returned in the same order as `queries`.
 pub fn evaluate_climate_batch(queries: &[ClimateQuery]) -> Vec<ClimateResponse> {
-    queries.par_iter().map(evaluate_climate).collect()
+    #[cfg(feature = "parallel")]
+    return queries.par_iter().map(evaluate_climate).collect();
+    #[cfg(not(feature = "parallel"))]
+    return queries.iter().map(evaluate_climate).collect();
 }
 
 /// Detect a climate anomaly by comparing current state against a baseline.

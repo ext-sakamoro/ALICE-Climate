@@ -19,6 +19,7 @@
 //! - [`ocean`] — Ocean layers, temperature, salinity, and current models
 //! - [`model`] — Unified climate model integrating atmosphere and ocean
 //! - [`station`] — Weather station observation data structures
+//! - [`precipitation_optics`] — Rain extinction and cloud transmittance of sunlight and moonlight
 //!
 //! ## Quick Example
 //!
@@ -43,6 +44,7 @@ pub mod coupling;
 pub mod ffi;
 pub mod model;
 pub mod ocean;
+pub mod precipitation_optics;
 pub mod simulation;
 pub mod solar;
 pub mod station;

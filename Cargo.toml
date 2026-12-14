@@ -13,11 +13,16 @@ name = "alice_climate"
 crate-type = ["rlib", "staticlib", "cdylib"]
 
 [features]
-default = []
+# `parallel` spreads a batch of queries over threads (rayon); a target with no threads (the browser)
+# takes the crate with default-features = false and gets the same results in order
+default = ["parallel"]
+parallel = ["dep:rayon"]
 ffi = []
 
 [dependencies]
-rayon = "1.10"
+rayon = { version = "1.10", optional = true }
+# the transcendentals of the precipitation optics, the same on every machine
+alice-det-math = { version = "0.6", git = "https://github.com/ext-sakamoro/ALICE-DetMath", branch = "main" }
 
 [profile.release]
 opt-level = 3

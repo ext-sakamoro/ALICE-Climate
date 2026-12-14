@@ -8,7 +8,8 @@ Planetary climate as continuous SDF fields — infinite-resolution atmospheric a
 |---------|-------------|
 | **Atmosphere** | ISA model, temperature/wind fields with latitude/seasonal correction |
 | **Ocean** | Temperature, pressure, density (UNESCO), current systems |
-| **Model** | Unified `evaluate_climate` with Rayon batch parallelism |
+| **Model** | Unified `evaluate_climate`; batch evaluation in parallel with the `parallel` feature (default), in order without it, the same bits either way |
+| **Precipitation optics** | Rain extinction from the Marshall-Palmer drop sizes, and a raining cloud's direct and diffuse transmittance of sunlight and moonlight |
 | **Anomaly** | Detection: HeatWave, ColdSnap, Storm, Drought, Flood |
 | **Station** | Weather station network with Haversine distance |
 | **FFI** | C-ABI for Unity / UE5 / C consumers (`al_clm_*`) |
@@ -35,6 +36,12 @@ cargo build --release
 cargo test
 ```
 
+### Without threads (wasm32)
+
+```bash
+cargo check --target wasm32-unknown-unknown --no-default-features --lib
+```
+
 ### FFI (staticlib + cdylib)
 
 ```bash
@@ -50,6 +57,8 @@ cargo build --release --features ffi
 | model | 37 |
 | station | 18 |
 | ffi | 16 |
+| precipitation optics | 7 |
+| batch, with and without `parallel` | 2 |
 | doc | 1 |
 | **Total** | **111** |
 

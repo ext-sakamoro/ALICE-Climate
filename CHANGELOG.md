@@ -2,6 +2,17 @@
 
 All notable changes to ALICE-Climate will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `precipitation_optics`: rain extinction from the Marshall-Palmer drop sizes (`rain_extinction`, `rain_kept_along`), a cloud's direct beam (`cloud_direct`) and two-stream diffuse transmittance (`cloud_diffuse`), the ISCCP raining class edge, with a MODEL section and closed-form tests (`tests/precipitation_optics.rs`)
+- `tests/batch_parallel_equal.rs`: the batch evaluation equals the queries in order, with one digest in both feature sets
+- CI: clippy and tests without default features, and a wasm32-unknown-unknown build of the library
+
+### Changed
+- `rayon` is optional behind the `parallel` feature (default on); without it the batch is evaluated in order
+- `alice-det-math` (git, main) is a dependency for the transcendentals of the precipitation optics
+
 ## [0.1.1] - 2026-03-04
 
 ### Added

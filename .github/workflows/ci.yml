@@ -28,7 +28,7 @@ jobs:
     env:
       # the passed-test count at the commit that set it; fewer passed tests (a removed or skipped test,
       # or none at all) is a failure
-      MIN_PASSED: "141"
+      MIN_PASSED: "150"
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -47,6 +47,33 @@ jobs:
             echo "::error::${passed} tests passed, fewer than ${MIN_PASSED}"
             exit 1
           fi
+      # without `parallel` (no threads, the browser's build): the same tests, the batch digest included,
+      # so the two feature sets are held to the same bits
+      - name: Clippy without default features (-D warnings)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+      - name: Passed tests without default features are at least MIN_PASSED
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          cargo test --no-default-features --all-targets 2>&1 | tee "$log"
+          passed=$(grep -E '^test result: ' "$log" | awk '{s += $4} END {print s + 0}')
+          echo "passed: ${passed} (minimum ${MIN_PASSED})"
+          if [ "${passed}" -lt "${MIN_PASSED}" ]; then
+            echo "::error::${passed} tests passed, fewer than ${MIN_PASSED}"
+            exit 1
+          fi
+
+  wasm:
+    name: wasm32 build without default features
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Check the library for wasm32-unknown-unknown
+        run: cargo check --locked --target wasm32-unknown-unknown --no-default-features --lib
 
   actionlint:
     name: actionlint (workflow YAML 検証)
