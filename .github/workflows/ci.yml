@@ -20,6 +20,12 @@ jobs:
           components: rustfmt
       - name: Check formatting
         run: cargo fmt -- --check
+      # the library calls no platform libm (results would differ by platform); the check's own test
+      # re-adds a `.cos()` and expects a refusal
+      - name: No platform-libm calls in src/
+        run: |
+          python3 scripts/no_libm_check.py .
+          python3 scripts/test_no_libm_check.py
 
   test:
     name: Clippy and tests
@@ -60,6 +66,36 @@ jobs:
           echo "passed: ${passed} (minimum ${MIN_PASSED})"
           if [ "${passed}" -lt "${MIN_PASSED}" ]; then
             echo "::error::${passed} tests passed, fewer than ${MIN_PASSED}"
+            exit 1
+          fi
+
+  digest:
+    name: Batch digest on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      # the pinned digest in tests/batch_parallel_equal.rs is compared on each platform, with and without
+      # `parallel`; the step fails unless the digest test ran and passed in both builds (2 compared)
+      - name: The batch digest equals the pin, in both feature sets
+        run: |
+          set -o pipefail
+          log="$(mktemp)"
+          cargo test --locked --test batch_parallel_equal 2>&1 | tee "$log"
+          cargo test --locked --no-default-features --test batch_parallel_equal 2>&1 | tee -a "$log"
+          n=$(grep -c '^test the_batch_digest_is_the_same_in_every_feature_set \.\.\. ok' "$log" || true)
+          echo "digest compared and equal: ${n} (expected 2)"
+          if [ "${n}" != "2" ]; then
+            echo "::error::the batch digest was compared ${n} times, expected 2"
             exit 1
           fi
 

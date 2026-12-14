@@ -3,6 +3,7 @@
 //! 太陽赤緯・時角・天頂角から日射量を計算し、
 //! 季節変動と日周変動を大気モデルに反映する。
 
+use alice_det_math::double::{acos64, cos64, exp64, powf64, sin64};
 use core::f64::consts::PI;
 
 /// 太陽定数 (W/m²)。
@@ -14,7 +15,7 @@ pub const SOLAR_CONSTANT: f64 = 1361.0;
 #[must_use]
 pub fn solar_declination(day_of_year: u32) -> f64 {
     let angle = 2.0 * PI * f64::from(284 + day_of_year) / 365.0;
-    (23.45_f64).to_radians() * angle.sin()
+    (23.45_f64).to_radians() * sin64(angle)
 }
 
 /// 時角 (ラジアン)。
@@ -34,11 +35,11 @@ pub fn solar_hour_angle(solar_hour: f64) -> f64 {
 /// - `hour_angle_rad` — 時角 (ラジアン)
 #[must_use]
 pub fn cos_solar_zenith(latitude_rad: f64, declination_rad: f64, hour_angle_rad: f64) -> f64 {
-    let sin_lat = latitude_rad.sin();
-    let cos_lat = latitude_rad.cos();
-    let sin_dec = declination_rad.sin();
-    let cos_dec = declination_rad.cos();
-    let cos_h = hour_angle_rad.cos();
+    let sin_lat = sin64(latitude_rad);
+    let cos_lat = cos64(latitude_rad);
+    let sin_dec = sin64(declination_rad);
+    let cos_dec = cos64(declination_rad);
+    let cos_h = cos64(hour_angle_rad);
     sin_lat.mul_add(sin_dec, cos_lat * cos_dec * cos_h)
 }
 
@@ -46,7 +47,7 @@ pub fn cos_solar_zenith(latitude_rad: f64, declination_rad: f64, hour_angle_rad:
 #[must_use]
 pub fn solar_zenith_angle(latitude_rad: f64, declination_rad: f64, hour_angle_rad: f64) -> f64 {
     let cos_z = cos_solar_zenith(latitude_rad, declination_rad, hour_angle_rad);
-    cos_z.clamp(-1.0, 1.0).acos()
+    acos64(cos_z.clamp(-1.0, 1.0))
 }
 
 /// 大気上端日射量 (W/m²)。
@@ -82,8 +83,8 @@ pub fn surface_insolation(
 
     // 大気透過率: 高度補正 (scale height ≈ 8500m)
     let scale_height = 8500.0;
-    let atm_factor = (-altitude_m / scale_height).exp();
-    let transmittance = (0.7_f64).powf(air_mass * atm_factor);
+    let atm_factor = exp64(-altitude_m / scale_height);
+    let transmittance = powf64(0.7_f64, air_mass * atm_factor);
 
     SOLAR_CONSTANT * cos_z * transmittance
 }
@@ -103,10 +104,10 @@ pub fn diurnal_temperature_correction(day_of_year: u32, latitude: f64, solar_hou
     // 日照がある場合: 最高気温は14時頃
     // 位相シフト: (hour - 14) を使った余弦関数
     let phase_shift = (solar_hour - 14.0) * (PI / 12.0);
-    let diurnal_wave = phase_shift.cos();
+    let diurnal_wave = cos64(phase_shift);
 
     // 振幅は日射量と緯度に依存 (赤道付近で大きい)
-    let amplitude = 5.0 * lat_rad.cos().abs();
+    let amplitude = 5.0 * cos64(lat_rad).abs();
 
     if cos_z > 0.0 {
         // 日中: 正の補正
@@ -127,10 +128,10 @@ pub fn seasonal_temperature_correction(day_of_year: u32, latitude: f64) -> f64 {
 
     // 季節効果: 太陽赤緯と緯度の関係
     // 北半球夏 (declination > 0, lat > 0) → 正の補正
-    let seasonal_factor = lat_rad.sin() * declination.sin();
+    let seasonal_factor = sin64(lat_rad) * sin64(declination);
 
     // 振幅: 高緯度ほど大きい (最大 ±15°C)
-    15.0 * seasonal_factor / (23.45_f64).to_radians().sin()
+    15.0 * seasonal_factor / sin64((23.45_f64).to_radians())
 }
 
 // ============================================================================

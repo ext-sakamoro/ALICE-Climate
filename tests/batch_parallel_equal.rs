@@ -93,8 +93,10 @@ fn digest(responses: &[ClimateResponse]) -> u64 {
     h
 }
 
-/// The digest of the batch below, the same in both feature sets
-const BATCH_DIGEST: u64 = 0x366d_30ec_cd3b_7440;
+/// The digest of the batch below: the same in both feature sets and on every platform, because the
+/// model computes its transcendental functions with alice-det-math (CI job `digest` runs this test on
+/// Linux, macOS and Windows)
+const BATCH_DIGEST: u64 = 0x4f07_2487_f804_fb95;
 
 #[test]
 fn the_batch_is_the_queries_in_order() {

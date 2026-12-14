@@ -4,6 +4,8 @@
 //! their recorded observations, including haversine-based distance
 //! calculations between stations.
 
+use alice_det_math::double::{atan2_64, cos64, sin64};
+
 /// Unique identifier for a weather station.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationId(pub u64);
@@ -88,11 +90,11 @@ impl WeatherStation {
         let dlat = (other.latitude - self.latitude).to_radians();
         let dlon = (other.longitude - self.longitude).to_radians();
 
-        let sin_dlat_half = (dlat * 0.5).sin();
-        let sin_dlon_half = (dlon * 0.5).sin();
+        let sin_dlat_half = sin64(dlat * 0.5);
+        let sin_dlon_half = sin64(dlon * 0.5);
         let a = sin_dlat_half * sin_dlat_half
-            + lat1.cos() * lat2.cos() * (sin_dlon_half * sin_dlon_half);
-        let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
+            + cos64(lat1) * cos64(lat2) * (sin_dlon_half * sin_dlon_half);
+        let c = 2.0 * atan2_64(a.sqrt(), (1.0 - a).sqrt());
         R_KM * c
     }
 }

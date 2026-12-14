@@ -11,6 +11,7 @@ use crate::atmosphere::{
     standard_atmosphere, temperature_field, wind_field, AtmosphericLayer, AtmosphericState,
 };
 use crate::ocean::{ocean_current, ocean_density, ocean_pressure, ocean_temperature, OceanState};
+use alice_det_math::double::{cos64, hypot64};
 
 /// A point-in-space-and-time query for climate state.
 #[derive(Debug, Clone, Copy)]
@@ -177,7 +178,7 @@ pub fn detect_anomaly(
 
     let u = current.wind_velocity_ms[0];
     let v = current.wind_velocity_ms[1];
-    let wind_speed = u.hypot(v);
+    let wind_speed = hypot64(u, v);
 
     let (kind, magnitude) = if temp_dev > 10.0 {
         (AnomalyKind::HeatWave, temp_dev)
@@ -223,7 +224,7 @@ pub fn detect_anomaly(
 fn base_humidity(lat: f64, alt_m: f64) -> f64 {
     let lat_rad = lat.to_radians();
     // Tropical belt: ~80%, polar: ~40%, altitude dries air
-    let base = 40.0f64.mul_add(lat_rad.cos(), 40.0);
+    let base = 40.0f64.mul_add(cos64(lat_rad), 40.0);
     let alt_dry = (alt_m / 5_000.0) * 20.0;
     (base - alt_dry).clamp(0.0, 100.0)
 }

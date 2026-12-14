@@ -5,6 +5,7 @@
 
 use crate::atmosphere::AtmosphericState;
 use crate::ocean::OceanState;
+use alice_det_math::double::{exp64, hypot64};
 
 /// 大気-海洋界面の状態。
 #[derive(Debug, Clone, Copy)]
@@ -50,13 +51,13 @@ impl Default for BulkCoefficients {
 fn surface_wind_speed(atm: &AtmosphericState) -> f64 {
     let u = atm.wind_velocity_ms[0];
     let v = atm.wind_velocity_ms[1];
-    u.hypot(v).max(0.5) // 最低 0.5 m/s (calm 条件回避)
+    hypot64(u, v).max(0.5) // 最低 0.5 m/s (calm 条件回避)
 }
 
 /// 飽和比湿 (kg/kg) を温度から近似 (Tetens 式)。
 fn saturation_specific_humidity(temp_c: f64) -> f64 {
     // 飽和蒸気圧 (hPa): e_s = 6.112 * exp(17.67 * T / (T + 243.5))
-    let e_s = 6.112 * (17.67 * temp_c / (temp_c + 243.5)).exp();
+    let e_s = 6.112 * exp64(17.67 * temp_c / (temp_c + 243.5));
     // 比湿 ≈ 0.622 * e_s / (1013.25 - 0.378 * e_s)
     0.622 * e_s / 0.378f64.mul_add(-e_s, 1013.25)
 }

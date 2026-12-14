@@ -4,6 +4,8 @@
 //! depth, latitude, and longitude. Uses simplified but physically
 //! motivated parameterisations.
 
+use alice_det_math::double::{cos64, exp64, sin64};
+
 /// Vertical layers of the ocean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OceanLayer {
@@ -77,7 +79,7 @@ pub fn ocean_temperature(depth_m: f64, latitude: f64) -> f64 {
 
     // Surface temperature: 25 °C at equator, 0 °C at poles
     let lat_rad = latitude.to_radians();
-    let t_surface = 25.0 * lat_rad.cos().abs();
+    let t_surface = 25.0 * cos64(lat_rad).abs();
 
     if d < 200.0 {
         // Mixed layer: linear interpolation from surface to mixed-layer base
@@ -88,10 +90,10 @@ pub fn ocean_temperature(depth_m: f64, latitude: f64) -> f64 {
         let t_200 = (t_surface - 10.0).max(0.0);
         let t_deep = 3.5; // converge to 3.5 °C
         let frac = (d - 200.0) * 1.25e-3; // 0 at 200 m, 1 at 1000 m
-        (t_deep - t_200).mul_add(1.0 - (-3.0 * frac).exp(), t_200)
+        (t_deep - t_200).mul_add(1.0 - exp64(-3.0 * frac), t_200)
     } else {
         // Deep/Abyssal: slow approach to 2–4 °C depending on location
-        let t_deep = 2.0f64.mul_add(lat_rad.cos().abs(), 2.0);
+        let t_deep = 2.0f64.mul_add(cos64(lat_rad).abs(), 2.0);
         let t_1km = 3.5;
         let frac = ((d - 1_000.0) * 1e-4).min(1.0);
         (t_deep - t_1km).mul_add(frac, t_1km)
@@ -152,14 +154,14 @@ pub fn ocean_current(lat: f64, _lon: f64, depth_m: f64) -> [f64; 3] {
     let d = depth_m.max(0.0);
 
     // Current speed decays exponentially with depth
-    let depth_factor = (-d * 2e-3).exp();
+    let depth_factor = exp64(-d * 2e-3);
 
     let abs_lat = lat.abs();
     let lat_rad = lat.to_radians();
 
     let u = if abs_lat < 10.0 {
         // North/South equatorial currents: westward
-        -0.5 * (lat_rad * 9.0).cos() * depth_factor
+        -0.5 * cos64(lat_rad * 9.0) * depth_factor
     } else if abs_lat < 45.0 {
         // Subtropical gyres / Western boundary currents: weak eastward drift
         0.3 * depth_factor * lat.signum()
@@ -170,9 +172,9 @@ pub fn ocean_current(lat: f64, _lon: f64, depth_m: f64) -> [f64; 3] {
 
     let v = if abs_lat > 25.0 && abs_lat < 45.0 {
         // Gulf Stream / Kuroshio: poleward component
-        0.8 * ((abs_lat - 35.0).to_radians().cos()) * depth_factor * lat.signum()
+        0.8 * (cos64((abs_lat - 35.0).to_radians())) * depth_factor * lat.signum()
     } else {
-        0.1 * lat_rad.sin() * depth_factor
+        0.1 * sin64(lat_rad) * depth_factor
     };
 
     // Vertical component: small, upwelling at equator, downwelling elsewhere

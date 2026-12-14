@@ -8,10 +8,13 @@ All notable changes to ALICE-Climate will be documented in this file.
 - `precipitation_optics`: rain extinction from the Marshall-Palmer drop sizes (`rain_extinction`, `rain_kept_along`), a cloud's direct beam (`cloud_direct`) and two-stream diffuse transmittance (`cloud_diffuse`), the ISCCP raining class edge, with a MODEL section and closed-form tests (`tests/precipitation_optics.rs`)
 - `tests/batch_parallel_equal.rs`: the batch evaluation equals the queries in order, with one digest in both feature sets
 - CI: clippy and tests without default features, and a wasm32-unknown-unknown build of the library
+- CI: the batch digest is compared to its pin on Linux, macOS and Windows, in both feature sets (job `digest`)
+- `scripts/no_libm_check.py`: refuses platform-libm method calls (`.sin()` `.cos()` `.exp()` `.powf()` `.atan2()` `.hypot()` ...) in the production code of `src/`, with its own test (CI job `fmt`)
 
 ### Changed
 - `rayon` is optional behind the `parallel` feature (default on); without it the batch is evaluated in order
-- `alice-det-math` (git, main) is a dependency for the transcendentals of the precipitation optics
+- every transcendental function of the library (atmosphere, ocean, solar, station, coupling, model, precipitation optics; 44 calls) is computed with `alice-det-math` instead of the platform's libm, so a query gives the same bits on every platform; the physics tests' errors are unchanged except the pole-to-equator distance (10.456601989715637 km -> 10.456601989713818 km from 10018 km, tolerance 30 km)
+- the wasm32 target is declared in `rust-toolchain.toml`
 
 ## [0.1.1] - 2026-03-04
 

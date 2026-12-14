@@ -4,6 +4,8 @@
 //! field functions for temperature, pressure, humidity, wind, and density
 //! at arbitrary altitude, latitude, longitude, and time.
 
+use alice_det_math::double::{cos64, exp64, powf64, sin64};
+
 /// Vertical layers of Earth's atmosphere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AtmosphericLayer {
@@ -81,32 +83,32 @@ pub fn standard_atmosphere(altitude_m: f64) -> AtmosphericState {
     let (temperature_c, pressure_hpa) = if h < 11_000.0 {
         // Troposphere: linear temperature lapse, power-law pressure
         let t = 6.5e-3f64.mul_add(-h, 15.0);
-        let p = 1013.25 * 2.2558e-5f64.mul_add(-h, 1.0).powf(5.2559);
+        let p = 1013.25 * powf64(2.2558e-5f64.mul_add(-h, 1.0), 5.2559);
         (t, p)
     } else if h < 20_000.0 {
         // Lower stratosphere: isothermal at -56.5 °C
         let t = -56.5_f64;
-        let p = 226.32 * ((-1.5769e-4) * (h - 11_000.0)).exp();
+        let p = 226.32 * exp64((-1.5769e-4) * (h - 11_000.0));
         (t, p)
     } else if h < 50_000.0 {
         // Upper stratosphere: slight warming, simplified pressure
         let t = 1.0e-3f64.mul_add(h - 20_000.0, -56.5);
-        let p_20k = 226.32 * ((-1.5769e-4) * 9_000.0_f64).exp();
-        let p = p_20k * ((-1.0e-4) * (h - 20_000.0)).exp();
+        let p_20k = 226.32 * exp64((-1.5769e-4) * 9_000.0_f64);
+        let p = p_20k * exp64((-1.0e-4) * (h - 20_000.0));
         (t, p)
     } else if h < 80_000.0 {
         // Mesosphere: temperature drops again
         let t = 2.8e-3f64.mul_add(-(h - 50_000.0), -2.5);
         let p_50k = {
-            let p_20k = 226.32 * ((-1.5769e-4) * 9_000.0_f64).exp();
-            p_20k * ((-1.0e-4) * 30_000.0_f64).exp()
+            let p_20k = 226.32 * exp64((-1.5769e-4) * 9_000.0_f64);
+            p_20k * exp64((-1.0e-4) * 30_000.0_f64)
         };
-        let p = p_50k * ((-5.0e-5) * (h - 50_000.0)).exp();
+        let p = p_50k * exp64((-5.0e-5) * (h - 50_000.0));
         (t, p)
     } else {
         // Thermosphere: very hot, very low pressure
         let t = 3.0e-3f64.mul_add(h - 80_000.0, 200.0);
-        let p = 0.001 * ((-2.0e-5) * (h - 80_000.0)).exp();
+        let p = 0.001 * exp64((-2.0e-5) * (h - 80_000.0));
         (t, p)
     };
 
@@ -140,16 +142,16 @@ pub fn temperature_field(lat: f64, _lon: f64, alt_m: f64, day_of_year: u32) -> f
 
     // Latitude effect: equator is ~30 °C warmer than poles at surface
     let lat_rad = lat.to_radians();
-    let lat_correction = 30.0 * lat_rad.cos();
+    let lat_correction = 30.0 * cos64(lat_rad);
 
     // Seasonal variation: simple cosine model
     // Northern hemisphere summer peak around day 172 (June 21)
     // Amplitude: ±15 °C at poles, ±5 °C at equator
-    let seasonal_amplitude = 10.0f64.mul_add(lat_rad.sin().abs(), 5.0);
+    let seasonal_amplitude = 10.0f64.mul_add(sin64(lat_rad).abs(), 5.0);
     let day_angle = 2.0 * std::f64::consts::PI * (f64::from(day_of_year) - 172.0) / 365.0;
     // Flip sign for southern hemisphere
     let seasonal_correction = seasonal_amplitude
-        * day_angle.cos()
+        * cos64(day_angle)
         * lat.signum().max(1.0)
         * if lat >= 0.0 { 1.0 } else { -1.0 };
 
@@ -183,18 +185,18 @@ pub fn wind_field(lat: f64, _lon: f64, alt_m: f64) -> [f64; 3] {
     let abs_lat = lat.abs();
     let u = if abs_lat < 30.0 {
         // Trade winds: easterly (negative u), strongest near 15°
-        -8.0 * (lat_rad * 3.0).cos() * alt_factor
+        -8.0 * cos64(lat_rad * 3.0) * alt_factor
     } else if abs_lat < 60.0 {
         // Westerlies: westerly (positive u), strongest near 45°
         let mid = (abs_lat - 45.0).to_radians();
-        12.0 * mid.cos() * alt_factor * lat.signum()
+        12.0 * cos64(mid) * alt_factor * lat.signum()
     } else {
         // Polar easterlies: easterly (negative u)
         -5.0 * alt_factor * lat.signum()
     };
 
     // Meridional (north-south) component: small compared to zonal
-    let v = 1.5 * (lat_rad * 2.0).sin() * alt_factor;
+    let v = 1.5 * sin64(lat_rad * 2.0) * alt_factor;
 
     // Vertical component: near zero at large scales
     let w = 0.0;

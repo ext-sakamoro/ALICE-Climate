@@ -819,12 +819,26 @@ step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 relint() { git ls-files | grep -E '(^|/)src/(lib|main)\.rs$' | xargs -r touch; }
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1 ($2)" >&2; exit 1; }; }
 
+# Steps CI runs that this file cannot reproduce locally (they can only fail remotely):
+#   - ci.yml:digest:Install the pinned toolchain (no cargo / grep)
+#   - ci.yml:wasm:The pinned toolchain has the wasm32 target (needs network / runner-only)
+
 need actionlint "brew install actionlint"
 
 step "ci.yml / fmt: Check formatting"
 (
   gh_step ci.yml.fmt
 ( export CARGO_TERM_COLOR="always"; cargo fmt -- --check )
+)
+
+step "ci.yml / fmt: No platform-libm calls in src/"
+(
+  gh_step ci.yml.fmt
+(
+  export CARGO_TERM_COLOR="always"
+  python3 scripts/no_libm_check.py .
+  python3 scripts/test_no_libm_check.py
+)
 )
 
 step "ci.yml / test: Clippy (all targets, -D warnings)"
@@ -891,5 +905,37 @@ step "ci.yml / test: Passed tests without default features are at least MIN_PASS
   fi
 )
 )
+
+step "ci.yml / digest: The batch digest equals the pin, in both feature sets"
+(
+  gh_step ci.yml.digest
+(
+  export CARGO_TERM_COLOR="always"
+  set -o pipefail
+  log="$(mktemp)"
+  cargo test --locked --test batch_parallel_equal 2>&1 | tee "$log"
+  cargo test --locked --no-default-features --test batch_parallel_equal 2>&1 | tee -a "$log"
+  n=$(grep -c '^test the_batch_digest_is_the_same_in_every_feature_set \.\.\. ok' "$log" || true)
+  echo "digest compared and equal: ${n} (expected 2)"
+  if [ "${n}" != "2" ]; then
+    echo "::error::the batch digest was compared ${n} times, expected 2"
+    exit 1
+  fi
+)
+)
+
+# CI runs that this run does not: named and counted in the receipt (run-preflight)
+not_run() { echo "PREFLIGHT-NOT-RUN: $*"; }
+# an OS leg runs here only when the host is of its family (ubuntu on Linux, macos on macOS)
+leg_not_run() {
+  case "$2:$(uname -s)" in
+    ubuntu*:Linux|macos*:Darwin) ;;
+    *) not_run "$1 [runs-on=$2] (an OS leg this host does not run)" ;;
+  esac
+}
+not_run 'ci.yml:wasm:The pinned toolchain has the wasm32 target (needs network / runner-only)'
+leg_not_run ci.yml:digest ubuntu-latest
+leg_not_run ci.yml:digest macos-latest
+leg_not_run ci.yml:digest windows-latest
 
 echo; echo "preflight OK"
