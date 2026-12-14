@@ -69,9 +69,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      # the toolchain and the wasm32 target come from rust-toolchain.toml (installing the target on
+      # another toolchain leaves the pinned one without it)
+      - name: The pinned toolchain has the wasm32 target
+        run: |
+          rustup toolchain install
+          rustup target list --installed | grep -x wasm32-unknown-unknown
       - name: Check the library for wasm32-unknown-unknown
         run: cargo check --locked --target wasm32-unknown-unknown --no-default-features --lib
 

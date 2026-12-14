@@ -2,5 +2,7 @@
 [toolchain]
 channel = "1.92.0"
 components = ["rustfmt", "clippy"]
+# the no-default-features build is checked for wasm32 (CI job `wasm`); the target comes with the pinned toolchain
+targets = ["wasm32-unknown-unknown"]
 profile = "minimal"
 
