@@ -5,6 +5,7 @@
 //! calculations between stations.
 
 use alice_det_math::double::{atan2_64, cos64, sin64};
+use alice_det_math::sqrt64;
 
 /// Unique identifier for a weather station.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -85,17 +86,23 @@ impl WeatherStation {
     #[allow(clippy::suspicious_operation_groupings)]
     pub fn distance_to(&self, other: &Self) -> f64 {
         const R_KM: f64 = 6_371.0;
+        // a is sin²(Δσ/2), in [0, 1] exactly; rounding can put it just outside (near-antipodal points
+        // give 1 + ε, and sqrt(1 - a) of a negative is NaN), so it is clamped to the interval it means
+        let a = self.haversine_term(other).clamp(0.0, 1.0);
+        let c = 2.0 * atan2_64(sqrt64(a), sqrt64(1.0 - a));
+        R_KM * c
+    }
+
+    /// The haversine term sin²(Δφ/2) + cos φ1 cos φ2 sin²(Δλ/2) as rounded, before the clamp
+    #[allow(clippy::suspicious_operation_groupings)]
+    fn haversine_term(&self, other: &Self) -> f64 {
         let lat1 = self.latitude.to_radians();
         let lat2 = other.latitude.to_radians();
         let dlat = (other.latitude - self.latitude).to_radians();
         let dlon = (other.longitude - self.longitude).to_radians();
-
         let sin_dlat_half = sin64(dlat * 0.5);
         let sin_dlon_half = sin64(dlon * 0.5);
-        let a = sin_dlat_half * sin_dlat_half
-            + cos64(lat1) * cos64(lat2) * (sin_dlon_half * sin_dlon_half);
-        let c = 2.0 * atan2_64(a.sqrt(), (1.0 - a).sqrt());
-        R_KM * c
+        sin_dlat_half * sin_dlat_half + cos64(lat1) * cos64(lat2) * (sin_dlon_half * sin_dlon_half)
     }
 }
 
@@ -205,6 +212,36 @@ mod tests {
             (dist - 111.32).abs() < 1.0,
             "1 degree at equator should be ~111.32 km, got {dist:.2} km"
         );
+    }
+
+    /// oracle: antipodal points are half a great circle apart, πR. Near the antipode the haversine
+    /// term a = sin²(Δσ/2) is 1 and rounding can make it 1 + ε, where sqrt(1 - a) is NaN; a is
+    /// clamped to [0, 1]. Tolerance: a rounded by at most 8 ulp near 1 moves c = 2·atan2(√a, √(1-a))
+    /// by at most 2·√(8ε), so the distance by 2R·√(8ε) = 5.4e-4 km (ε = 2^-52).
+    #[test]
+    fn test_haversine_antipodes_are_half_a_great_circle() {
+        let half = std::f64::consts::PI * 6_371.0;
+        let tol = 2.0 * 6_371.0 * (8.0 * f64::EPSILON).sqrt();
+        let mut compared = 0;
+        let mut a_above_one = 0;
+        for i in 0..=180 {
+            let lat = f64::from(i) - 90.0;
+            for j in 0..36 {
+                let lon = f64::from(j).mul_add(10.0, -180.0);
+                let p = WeatherStation::new(1, "P", lat, lon, 0.0);
+                let q = WeatherStation::new(2, "Q", -lat, lon + 180.0, 0.0);
+                let d = p.distance_to(&q);
+                assert!(
+                    (d - half).abs() <= tol,
+                    "({lat}, {lon}) to its antipode: {d} km, want {half} km"
+                );
+                compared += 1;
+                a_above_one += usize::from(p.haversine_term(&q) > 1.0);
+            }
+        }
+        assert_eq!(compared, 181 * 36);
+        // the grid holds a pair whose unclamped term is above 1 (the case the clamp is for)
+        assert!(a_above_one > 0, "no pair on the grid rounds above 1");
     }
 
     #[test]

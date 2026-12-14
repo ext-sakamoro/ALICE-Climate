@@ -915,10 +915,10 @@ step "ci.yml / digest: The batch digest equals the pin, in both feature sets"
   log="$(mktemp)"
   cargo test --locked --test batch_parallel_equal 2>&1 | tee "$log"
   cargo test --locked --no-default-features --test batch_parallel_equal 2>&1 | tee -a "$log"
-  n=$(grep -c '^test the_batch_digest_is_the_same_in_every_feature_set \.\.\. ok' "$log" || true)
-  echo "digest compared and equal: ${n} (expected 2)"
-  if [ "${n}" != "2" ]; then
-    echo "::error::the batch digest was compared ${n} times, expected 2"
+  n=$(grep -cE '^test the_(batch_digest_is_the_same_in_every_feature_set|optics_digest_is_the_same_on_every_platform) \.\.\. ok' "$log" || true)
+  echo "digests compared and equal: ${n} (expected 4: batch and optics, with and without parallel)"
+  if [ "${n}" != "4" ]; then
+    echo "::error::the digests were compared ${n} times, expected 4"
     exit 1
   fi
 )

@@ -12,6 +12,10 @@ use alice_climate::model::{
     evaluate_climate, evaluate_climate_batch, ClimateQuery, ClimateResponse,
 };
 use alice_climate::ocean::OceanState;
+use alice_climate::precipitation_optics::{
+    cloud_diffuse, cloud_direct, cloud_is_raining_class, marshall_palmer_slope, rain_extinction,
+    rain_kept_along, WATER_CLOUD_ASYMMETRY,
+};
 
 fn queries() -> Vec<ClimateQuery> {
     let mut q = Vec::new();
@@ -116,4 +120,62 @@ fn the_batch_digest_is_the_same_in_every_feature_set() {
     assert!(batch.iter().any(|r| r.ocean.is_some()) && batch.iter().any(|r| r.ocean.is_none()));
     let d = digest(&batch);
     assert_eq!(d, BATCH_DIGEST, "batch digest {d:#018x}");
+}
+
+/// The rain rates (mm/h), path lengths (m), cloud optical depths and zenith cosines of the optics grid:
+/// no rain to a cloudburst, a step to a kilometre, a clear sky to a deep nimbostratus, the sun at the
+/// horizon to the zenith, with the class edge 23 and negative / zero edges included
+const OPTICS_R: [f64; 6] = [0.0, 0.1, 1.0, 4.0, 20.0, 100.0];
+const OPTICS_D: [f64; 5] = [-1.0, 0.0, 1.0, 100.0, 1000.0];
+const OPTICS_TAU: [f64; 6] = [0.0, 1.0, 5.0, 23.0, 30.0, 60.0];
+const OPTICS_MU0: [f64; 5] = [-0.1, 0.0, 0.05, 0.5, 1.0];
+
+/// The digest of every output of the precipitation optics over the grid above (FNV-1a over the
+/// little-endian bytes of each f64's bits, the class flag as one byte)
+fn optics_digest() -> (u64, usize) {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut n = 0;
+    let mut eat = |bytes: &[u8]| {
+        for b in bytes {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for r in OPTICS_R {
+        let slope = if r > 0.0 {
+            marshall_palmer_slope(r)
+        } else {
+            0.0
+        };
+        eat(&slope.to_bits().to_le_bytes());
+        eat(&rain_extinction(r).to_bits().to_le_bytes());
+        n += 2;
+        for d in OPTICS_D {
+            eat(&rain_kept_along(r, d).to_bits().to_le_bytes());
+            n += 1;
+        }
+    }
+    for tau in OPTICS_TAU {
+        eat(&cloud_diffuse(tau, WATER_CLOUD_ASYMMETRY)
+            .to_bits()
+            .to_le_bytes());
+        eat(&[u8::from(cloud_is_raining_class(tau))]);
+        n += 2;
+        for mu0 in OPTICS_MU0 {
+            eat(&cloud_direct(tau, mu0).to_bits().to_le_bytes());
+            n += 1;
+        }
+    }
+    (h, n)
+}
+
+/// The optics digest: the same in both feature sets and on every platform (CI job `digest`)
+const OPTICS_DIGEST: u64 = 0xbe38_8fb8_4baf_8a3e;
+
+#[test]
+fn the_optics_digest_is_the_same_on_every_platform() {
+    let (d, n) = optics_digest();
+    // 6 rates x (slope + extinction + 5 lengths) + 6 depths x (diffuse + class + 5 cosines)
+    assert_eq!(n, 6 * 7 + 6 * 7);
+    assert_eq!(d, OPTICS_DIGEST, "optics digest {d:#018x}");
 }
