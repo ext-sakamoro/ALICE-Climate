@@ -13,7 +13,7 @@ dependencies = [
 [[package]]
 name = "alice-det-math"
 version = "0.6.1"
-source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#75fc0145175055dd724842187684f54169959fbe"
+source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#c7e3be99c4e519bdd402b4e660c3539f9b1749cf"
 
 [[package]]
 name = "crossbeam-deque"
